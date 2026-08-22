@@ -23,4 +23,3 @@ class ListingImageFactory extends Factory
         ];
     }
 }
-

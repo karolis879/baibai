@@ -12,4 +12,3 @@ class ShopLayout extends Component
         return view('layouts.shop');
     }
 }
-

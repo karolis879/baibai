@@ -36,6 +36,23 @@
                             </x-slot>
 
                             <x-slot name="content">
+                                <x-dropdown-link :href="route('listings.mine')">
+                                    Mano skelbimai
+                                </x-dropdown-link>
+                                <x-dropdown-link :href="route('orders.index', ['tab' => 'purchases'])">
+                                    Mano pirkimai
+                                </x-dropdown-link>
+                                <x-dropdown-link :href="route('orders.index', ['tab' => 'sales'])">
+                                    Mano pardavimai
+                                </x-dropdown-link>
+                                <x-dropdown-link :href="route('wallet.show')">
+                                    Piniginė
+                                </x-dropdown-link>
+                                @if (Auth::user()->is_admin)
+                                    <x-dropdown-link :href="route('admin.disputes.index')">
+                                        Admin: ginčai
+                                    </x-dropdown-link>
+                                @endif
                                 <x-dropdown-link :href="route('profile.edit')">
                                     {{ __('Profile') }}
                                 </x-dropdown-link>

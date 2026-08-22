@@ -81,4 +81,3 @@ class ListingFactory extends Factory
         });
     }
 }
-

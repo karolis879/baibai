@@ -13,7 +13,7 @@
     <div class="mb-8"><h1 class="font-display text-3xl font-bold text-foreground mb-2">Sukurti skelbimą</h1>
         <p class="text-muted-foreground">Užpildyk informaciją apie savo prekę ir pradėk pardavinėti</p></div>
     <form class="space-y-8" method="POST" action="{{ route('listings.store') }}"
-          enctype="multipart/form-data">
+          enctype="multipart/form-data" x-data="{ listingType: '{{ old('listing_type', 'fixed') }}' }">
         @csrf
         <div class="bg-card rounded-xl p-6 shadow-card">
             <h2 class="font-semibold text-lg text-foreground mb-4 flex items-center gap-2">
@@ -138,12 +138,41 @@
                 @enderror
             </div>
         </div>
+        <div class="bg-card rounded-xl p-6 shadow-card space-y-6">
+            <h2 class="font-semibold text-lg text-foreground mb-4">Pardavimo būdas</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <label
+                    class="flex items-start gap-3 rounded-lg border-2 p-4 cursor-pointer transition-colors"
+                    :class="listingType === 'fixed' ? 'border-primary bg-primary/5' : 'border-border'">
+                    <input type="radio" name="listing_type" value="fixed" x-model="listingType" class="mt-1">
+                    <span>
+                        <span class="block font-medium text-foreground">Fiksuota kaina</span>
+                        <span class="block text-sm text-muted-foreground">Pirkėjas gali pirkti iš karto už nurodytą kainą.</span>
+                    </span>
+                </label>
+                <label
+                    class="flex items-start gap-3 rounded-lg border-2 p-4 cursor-pointer transition-colors"
+                    :class="listingType === 'auction' ? 'border-primary bg-primary/5' : 'border-border'">
+                    <input type="radio" name="listing_type" value="auction" x-model="listingType" class="mt-1">
+                    <span>
+                        <span class="block font-medium text-foreground">Aukcionas</span>
+                        <span class="block text-sm text-muted-foreground">Pirkėjai varžosi statymais, laimi didžiausią pasiūlęs.</span>
+                    </span>
+                </label>
+            </div>
+            @error('listing_type')
+                <p class="text-sm text-red-500">{{ $message }}</p>
+            @enderror
+        </div>
         <div class="bg-card rounded-xl p-6 shadow-card space-y-6"><h2
                 class="font-semibold text-lg text-foreground mb-4">Kaina ir vieta</h2>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div class="space-y-2"><label
                         class="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-                        for="price">Kaina (€) *</label><input type="number"
+                        for="price">
+                        <span x-show="listingType === 'auction'">Pradinė kaina (€) *</span>
+                        <span x-show="listingType !== 'auction'">Kaina (€) *</span>
+                    </label><input type="number"
                                                               class="flex w-full rounded-md border border-input bg-background px-3 py-2 text-base ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm h-12 @error('price') border-red-500 @enderror"
                                                               id="price" name="price" min="0" step="0.01" value="{{ old('price') }}" placeholder="0.00"
                                                               required="">
@@ -180,6 +209,47 @@
                         <option value="utena" {{ old('city') == 'utena' ? 'selected' : '' }}>Utena</option>
                     </select>
                     @error('city')
+                        <p class="text-sm text-red-500 mt-1">{{ $message }}</p>
+                    @enderror
+                </div>
+            </div>
+            <div x-show="listingType === 'auction'" x-cloak class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-border">
+                <div class="space-y-2">
+                    <label class="text-sm font-medium" for="auction_duration_days">Trukmė (dienomis) *</label>
+                    <select id="auction_duration_days" name="auction_duration_days"
+                            class="flex w-full rounded-md border border-input bg-background px-3 py-2 text-base h-12 @error('auction_duration_days') border-red-500 @enderror">
+                        @foreach ([1, 3, 5, 7, 10] as $days)
+                            <option value="{{ $days }}" {{ old('auction_duration_days', 7) == $days ? 'selected' : '' }}>{{ $days }} d.</option>
+                        @endforeach
+                    </select>
+                    @error('auction_duration_days')
+                        <p class="text-sm text-red-500 mt-1">{{ $message }}</p>
+                    @enderror
+                </div>
+                <div class="space-y-2">
+                    <label class="text-sm font-medium" for="min_bid_increment">Min. statymo žingsnis (€)</label>
+                    <input type="number" min="0.5" step="0.5" id="min_bid_increment" name="min_bid_increment"
+                           value="{{ old('min_bid_increment', 1.00) }}"
+                           class="flex w-full rounded-md border border-input bg-background px-3 py-2 text-base h-12 @error('min_bid_increment') border-red-500 @enderror">
+                    @error('min_bid_increment')
+                        <p class="text-sm text-red-500 mt-1">{{ $message }}</p>
+                    @enderror
+                </div>
+                <div class="space-y-2">
+                    <label class="text-sm font-medium" for="buy_now_price">"Pirkti dabar" kaina (€)</label>
+                    <input type="number" min="0" step="0.01" id="buy_now_price" name="buy_now_price"
+                           value="{{ old('buy_now_price') }}" placeholder="Neprivaloma"
+                           class="flex w-full rounded-md border border-input bg-background px-3 py-2 text-base h-12 @error('buy_now_price') border-red-500 @enderror">
+                    @error('buy_now_price')
+                        <p class="text-sm text-red-500 mt-1">{{ $message }}</p>
+                    @enderror
+                </div>
+                <div class="space-y-2 sm:col-span-3">
+                    <label class="text-sm font-medium" for="reserve_price">Minimali priimtina kaina (€)</label>
+                    <input type="number" min="0" step="0.01" id="reserve_price" name="reserve_price"
+                           value="{{ old('reserve_price') }}" placeholder="Neprivaloma — jei niekas nepasiūlys tiek, aukcionas baigsis be pardavimo"
+                           class="flex w-full rounded-md border border-input bg-background px-3 py-2 text-base h-12 @error('reserve_price') border-red-500 @enderror">
+                    @error('reserve_price')
                         <p class="text-sm text-red-500 mt-1">{{ $message }}</p>
                     @enderror
                 </div>

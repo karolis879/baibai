@@ -86,10 +86,10 @@
                     </svg>
                     <div><h3 class="font-semibold text-foreground mb-2">Saugumo patarimai</h3>
                         <ul class="text-sm text-muted-foreground space-y-1">
-                            <li>• Niekada nemokėk avansu</li>
-                            <li>• Susitik viešoje vietoje</li>
-                            <li>• Patikrink prekę prieš pirkdamas</li>
-                            <li>• Naudok BaiBai saugaus mokėjimo sistemą</li>
+                            <li>• Visada mokėk tik per BaiBai — niekada tiesiogiai pardavėjui</li>
+                            <li>• Lėšos saugomos BaiBai, kol patvirtinsi prekės gavimą</li>
+                            <li>• Nepatiko prekė? Turi {{ config('marketplace.return_window_days') }} d. grąžinimui</li>
+                            <li>• Kilus ginčui, sprendžia BaiBai administracija</li>
                         </ul>
                     </div>
                 </div>
@@ -149,29 +149,89 @@
                         {{ $conditionLabels[$listing->condition] ?? $listing->condition }}
                     </div>
                 </div>
-                <div class="text-4xl font-bold text-primary my-6">€{{ number_format((float) $listing->price, 2, ',', '.') }}</div>
-                <div class="space-y-3">
-                    <button
-                        class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 bg-primary text-primary-foreground hover:bg-primary/90 h-11 rounded-md px-8 w-full">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
-                             stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
-                             class="lucide lucide-shield-check h-5 w-5 mr-2">
-                            <path
-                                d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path>
-                            <path d="m9 12 2 2 4-4"></path>
-                        </svg>
-                        Pirkti saugiai
-                    </button>
-                    <button
-                        class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 border border-input bg-background hover:bg-accent hover:text-accent-foreground h-11 rounded-md px-8 w-full">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
-                             stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
-                             class="lucide lucide-message-circle h-5 w-5 mr-2">
-                            <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"></path>
-                        </svg>
-                        Rašyti žinutę
-                    </button>
+                @php
+                    $isOwner = auth()->check() && auth()->id() === $listing->user_id;
+                    $isAuction = $listing->isAuction();
+                    $isActive = $listing->status === \App\Enums\ListingStatus::Active;
+                    $statusLabels = [
+                        'pending_payment' => 'Rezervuota',
+                        'sold' => 'Parduota',
+                        'ended' => 'Aukcionas baigėsi',
+                        'ended_no_sale' => 'Aukcionas baigėsi be pardavimo',
+                        'cancelled' => 'Atšaukta',
+                    ];
+                @endphp
+                <div class="my-6">
+                    <div class="text-sm text-muted-foreground mb-1">
+                        {{ $isAuction ? 'Dabartinė kaina' : 'Kaina' }}
+                    </div>
+                    <div class="text-4xl font-bold text-primary">€{{ number_format((float) $listing->price, 2, ',', '.') }}</div>
+                    @if ($isAuction && $isActive)
+                        <div class="text-sm text-muted-foreground mt-2">
+                            Aukcionas baigiasi: {{ $listing->auction_ends_at?->format('Y-m-d H:i') }}
+                            · min. kitas statymas €{{ number_format($listing->minNextBid(), 2, ',', '.') }}
+                        </div>
+                    @endif
                 </div>
+
+                @if (! $isActive)
+                    <div class="rounded-lg bg-muted p-4 text-sm font-medium text-muted-foreground text-center">
+                        {{ $statusLabels[$listing->status->value] ?? $listing->status->value }}
+                    </div>
+                @elseif ($isOwner)
+                    <div class="space-y-3">
+                        <a href="{{ route('listings.edit', $listing) }}"
+                           class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium h-11 rounded-md px-8 w-full border border-input bg-background hover:bg-accent">
+                            Redaguoti skelbimą
+                        </a>
+                    </div>
+                @elseif (! auth()->check())
+                    <a href="{{ route('login') }}"
+                       class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium h-11 rounded-md px-8 w-full bg-primary text-primary-foreground hover:bg-primary/90">
+                        Prisijunk, kad pirktum
+                    </a>
+                @elseif ($isAuction)
+                    <form method="POST" action="{{ route('bids.store', $listing) }}" class="space-y-3">
+                        @csrf
+                        <div class="flex gap-2">
+                            <input type="number" name="amount" min="{{ $listing->minNextBid() }}" step="0.01"
+                                   value="{{ old('amount', $listing->minNextBid()) }}"
+                                   class="flex w-full rounded-md border border-input bg-background px-3 py-2 text-base h-11 @error('amount') border-red-500 @enderror"
+                                   placeholder="€{{ number_format($listing->minNextBid(), 2) }}">
+                            <button type="submit"
+                                    class="inline-flex items-center justify-center whitespace-nowrap text-sm font-medium h-11 rounded-md px-6 bg-primary text-primary-foreground hover:bg-primary/90 shrink-0">
+                                Statyti
+                            </button>
+                        </div>
+                        @error('amount')<p class="text-sm text-red-500">{{ $message }}</p>@enderror
+                    </form>
+                    @if ($listing->buy_now_price)
+                        <form method="POST" action="{{ route('bids.store', $listing) }}" class="mt-3">
+                            @csrf
+                            <input type="hidden" name="amount" value="{{ $listing->buy_now_price }}">
+                            <button type="submit"
+                                    class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium h-11 rounded-md px-8 w-full border border-primary text-primary hover:bg-primary/5">
+                                Pirkti dabar už €{{ number_format((float) $listing->buy_now_price, 2, ',', '.') }}
+                            </button>
+                        </form>
+                    @endif
+                @else
+                    <form method="POST" action="{{ route('orders.checkout', $listing) }}" class="space-y-3">
+                        @csrf
+                        <button type="submit"
+                                class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors bg-primary text-primary-foreground hover:bg-primary/90 h-11 rounded-md px-8 w-full">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
+                                 stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                                 class="lucide lucide-shield-check h-5 w-5 mr-2">
+                                <path
+                                    d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path>
+                                <path d="m9 12 2 2 4-4"></path>
+                            </svg>
+                            Pirkti saugiai
+                        </button>
+                    </form>
+                @endif
+                @error('listing')<p class="text-sm text-red-500 mt-2 text-center">{{ $message }}</p>@enderror
                 <div class="flex items-center gap-2 mt-4 pt-4 border-t border-border">
                     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
                          stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
@@ -180,6 +240,20 @@
                     </svg>
                     <span class="text-sm text-muted-foreground">Saugus mokėjimas per BaiBai</span></div>
             </div>
+            @if ($isAuction)
+                <div class="bg-card rounded-xl p-6 shadow-card">
+                    <h3 class="font-semibold text-foreground mb-4">Statymų istorija</h3>
+                    @forelse ($listing->bids as $bid)
+                        <div class="flex items-center justify-between py-2 text-sm border-b border-border last:border-0">
+                            <span class="text-muted-foreground">{{ $bid->user->name }}</span>
+                            <span class="font-medium text-foreground">€{{ number_format($bid->amount_euros, 2, ',', '.') }}</span>
+                            <span class="text-xs text-muted-foreground">{{ $bid->created_at->diffForHumans() }}</span>
+                        </div>
+                    @empty
+                        <p class="text-sm text-muted-foreground">Kol kas statymų nėra. Būk pirmas!</p>
+                    @endforelse
+                </div>
+            @endif
             <div class="bg-card rounded-xl p-6 shadow-card"><h3 class="font-semibold text-foreground mb-4">
                     Pardavėjas</h3>
                     <div class="flex items-center gap-4 mb-4">

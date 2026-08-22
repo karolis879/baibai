@@ -1,0 +1,118 @@
+services:
+  app:
+    build:
+      context: .
+      target: app
+    image: baibai-app
+    container_name: baibai-app
+    restart: unless-stopped
+    working_dir: /var/www/html
+    volumes:
+      - .:/var/www/html
+      - /var/www/html/vendor
+      - /var/www/html/node_modules
+      - /var/www/html/public/build
+    environment:
+      APP_ENV: local
+      APP_URL: http://localhost:8080
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: baibai
+      DB_USERNAME: baibai
+      DB_PASSWORD: secret
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    networks: [baibai]
+
+  queue:
+    image: baibai-app
+    container_name: baibai-queue
+    restart: unless-stopped
+    working_dir: /var/www/html
+    command: php artisan queue:work --tries=3 --sleep=3
+    volumes:
+      - .:/var/www/html
+      - /var/www/html/vendor
+      - /var/www/html/node_modules
+      - /var/www/html/public/build
+    environment:
+      APP_ENV: local
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: baibai
+      DB_USERNAME: baibai
+      DB_PASSWORD: secret
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      RUN_MIGRATIONS: "false"
+    depends_on:
+      app:
+        condition: service_started
+      mysql:
+        condition: service_healthy
+    networks: [baibai]
+
+  nginx:
+    image: nginx:alpine
+    container_name: baibai-nginx
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    volumes_from:
+      - app
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - app
+    networks: [baibai]
+
+  mysql:
+    image: mysql:8.0
+    container_name: baibai-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: baibai
+      MYSQL_USER: baibai
+      MYSQL_PASSWORD: secret
+      MYSQL_ROOT_PASSWORD: root_secret
+    ports:
+      - "3307:3306"
+    volumes:
+      - baibai-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [baibai]
+
+  redis:
+    image: redis:alpine
+    container_name: baibai-redis
+    restart: unless-stopped
+    networks: [baibai]
+
+  node:
+    image: node:22-alpine
+    container_name: baibai-node
+    working_dir: /var/www/html
+    volumes:
+      - .:/var/www/html
+      - /var/www/html/node_modules
+    command: sh -c "npm install && npm run dev -- --host"
+    ports:
+      - "5173:5173"
+    networks: [baibai]
+
+volumes:
+  baibai-mysql-data:
+
+networks:
+  baibai:
